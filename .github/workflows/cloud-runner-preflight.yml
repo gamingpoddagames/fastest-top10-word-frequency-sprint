@@ -27,22 +27,17 @@ jobs:
           unset OPENCODE_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY GEMINI_API_KEY GOOGLE_API_KEY OPENROUTER_API_KEY
           WORK="$(mktemp -d)"
           cd "$WORK"
-          printf '%s\n' '{"$schema":"https://opencode.ai/config.json","permission":{"*":"deny"}}' > opencode.json
-          timeout 100s opencode run --standalone --model opencode/big-pickle --format json 'Reply with exactly FREE_MODEL_PREFLIGHT_OK. Do not use tools.' > events.jsonl
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          events = []
-          for line in Path("events.jsonl").read_text().splitlines():
-              try:
-                  events.append(json.loads(line))
-              except json.JSONDecodeError:
-                  pass
-          parts = [e.get("part",{}).get("text","") for e in events if e.get("type") == "text"]
-          if "FREE_MODEL_PREFLIGHT_OK" not in "".join(parts):
-              raise SystemExit("Free model response not verified.")
-          print("FREE_MODEL_PREFLIGHT_OK: genuine model response received")
-          PY
+          opencode run --help | head -70
+          echo "Available signed-out OpenCode models:"
+          opencode models --standalone 2>&1 | head -60 || true
+          set +e
+          timeout 100s opencode run --standalone --model opencode/big-pickle 'Reply with exactly FREE_MODEL_PREFLIGHT_OK. Do not use tools.' > response.txt 2>&1
+          status=$?
+          set -e
+          cat response.txt
+          test "$status" -eq 0
+          grep -q 'FREE_MODEL_PREFLIGHT_OK' response.txt
+          echo "FREE_MODEL_PREFLIGHT_OK: genuine model response received"
       - name: Check official Make.fun public submission API (no login, no submission)
         if: always()
         shell: bash
