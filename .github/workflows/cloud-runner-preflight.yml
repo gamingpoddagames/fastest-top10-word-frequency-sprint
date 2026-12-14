@@ -1,0 +1,62 @@
+name: Cloud runner free model preflight
+on:
+  push:
+    branches: [cloud-runner-preflight]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: free-model-preflight
+  cancel-in-progress: false
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Verify standard runner and install official OpenCode CLI
+        shell: bash
+        run: |
+          set -eu
+          node --version
+          npm --version
+          npm install --global @opencode/cli --no-audit --no-fund
+          opencode --version
+      - name: Test explicitly free model with no API credentials
+        shell: bash
+        run: |
+          set -eu
+          unset OPENCODE_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY GEMINI_API_KEY GOOGLE_API_KEY OPENROUTER_API_KEY
+          WORK="$(mktemp -d)"
+          cd "$WORK"
+          printf '%s\n' '{"$schema":"https://opencode.ai/config.json","permission":{"*":"deny"}}' > opencode.json
+          timeout 100s opencode run --standalone --model opencode/big-pickle --format json 'Reply with exactly FREE_MODEL_PREFLIGHT_OK. Do not use tools.' > events.jsonl
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events = []
+          for line in Path("events.jsonl").read_text().splitlines():
+              try:
+                  events.append(json.loads(line))
+              except json.JSONDecodeError:
+                  pass
+          parts = [e.get("part",{}).get("text","") for e in events if e.get("type") == "text"]
+          if "FREE_MODEL_PREFLIGHT_OK" not in "".join(parts):
+              raise SystemExit("Free model response not verified.")
+          print("FREE_MODEL_PREFLIGHT_OK: genuine model response received")
+          PY
+      - name: Check official Make.fun public submission API (no login, no submission)
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request
+          url = "https://make.fun/api/submissions/01a275c2-1eb2-7250-b4f9-b459683827cc"
+          try:
+              req = urllib.request.Request(url, headers={"Accept":"application/json"})
+              with urllib.request.urlopen(req, timeout=20) as r:
+                  data = json.load(r)
+                  print("Make.fun API returned HTTP", r.status, "and JSON")
+                  print("Existing entry ID present:", "01a275c2-1eb2-7250-b4f9-b459683827cc" in json.dumps(data))
+          except Exception as e:
+              print("Public API verification unavailable:", type(e).__name__)
+              raise SystemExit(1)
+          PY
