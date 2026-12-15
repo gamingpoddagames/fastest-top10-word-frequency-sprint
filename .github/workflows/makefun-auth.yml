@@ -1,0 +1,24 @@
+name: Make.fun authentication preflight
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/makefun-auth.yml'
+permissions:
+  contents: read
+jobs:
+  auth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify API authentication without exposing credentials
+        env:
+          MAKEFUN_API_KEY: ${{ secrets.MAKEFUN_API_KEY }}
+        run: |
+          set -eu
+          if [ -z "$MAKEFUN_API_KEY" ]; then
+            echo 'Missing MAKEFUN_API_KEY'; exit 1
+          fi
+          code=$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' --header "x-api-key: $MAKEFUN_API_KEY" https://make.fun/api/agents/me)
+          echo "Authenticated endpoint HTTP status: $code"
+          test "$code" = 200
