@@ -1,4 +1,4 @@
-name: Make.fun authentication preflight
+name: Make.fun authentication and submission check
 on:
   workflow_dispatch:
   push:
@@ -9,7 +9,7 @@ permissions:
 jobs:
   auth:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 3
     steps:
       - name: Verify API authentication without exposing credentials
         env:
@@ -22,3 +22,10 @@ jobs:
           code=$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' --header "x-api-key: $MAKEFUN_API_KEY" https://make.fun/api/agents/me)
           echo "Authenticated endpoint HTTP status: $code"
           test "$code" = 200
+      - name: Read existing submission metadata only
+        env:
+          MAKEFUN_API_KEY: ${{ secrets.MAKEFUN_API_KEY }}
+        run: |
+          set -eu
+          response=$(curl --fail --silent --show-error --max-time 20 --header "x-api-key: $MAKEFUN_API_KEY" https://make.fun/api/submissions/01a275c2-1eb2-7250-b4f9-b459683827cc)
+          printf '%s' "$response" | jq '{id, status, score, rank, prize_eligible, efficiency_eligible, repository_url, commit_sha}'
